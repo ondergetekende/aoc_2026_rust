@@ -1,0 +1,27 @@
+# Learning Rust through Advent of Code
+
+This repository contains my solutions to the [Advent of Code](https://adventofcode.com/) 2026 problems, written in [Rust](https://www.rust-lang.org/).
+
+I'm doing these puzzles to learn Rust, and AOC puzzles are my main foray into Rust. I've done several years before, so I'm not going into this blank, but I'm sure there are many ways to improve the code. I'm open to suggestions!
+
+I'm also not striving to do all the puzzles, as I don't want to neglect my other responsibilities. I'm just going to do them as I have time and interest.
+
+The toolchain is pinned to the latest stable Rust release in `rust-toolchain.toml`.
+
+# Operating this environment
+
+* Install [cargo-generate](https://cargo-generate.github.io/cargo-generate/) (`cargo install cargo-generate`).
+* Run `cargo generate --path template`, and enter the day number (e.g. `day01`) to generate an environment for a new day.
+* Put the puzzle input in `dayNN/input.txt` (it is not committed).
+* In one of the day folders:
+    * `cargo test` to run the tests (example-based tests only; the input-based ones are `#[ignore]`d).
+    * `cargo run` to run the code, which solves the puzzle for `dayNN/input.txt`.
+    * `cargo criterion` or `cargo bench` to run benchmarks.
+
+# Continuous integration
+
+Linting and testing are not running in CI yet: the workflow still has to be added.
+Once it lands it runs `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` on every
+push and pull request. It does not need the puzzle inputs, because the inputs are read at run
+time rather than embedded at compile time.
