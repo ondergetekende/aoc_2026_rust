@@ -7,3 +7,4 @@ pub mod grid_index;
 pub use coordinate::Coordinate;
 pub use direction::Direction;
 pub use grid::Grid;
+pub use grid_index::GridIndex;

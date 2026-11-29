@@ -43,9 +43,9 @@ impl<T> Grid<T> {
         }
     }
 
-    // Height of the grid
+    // Height of the grid. An empty grid has zero height, also when it has zero width.
     pub fn height(&self) -> usize {
-        self.cells.len() / self.stride
+        self.cells.len().checked_div(self.stride).unwrap_or(0)
     }
 
     // Width of the grid
@@ -108,7 +108,7 @@ impl<T> Grid<T> {
         Some(&mut self.cells[offset])
     }
 
-    // Iterates over the entries of the grid.
+    // Iterates over the coordinates of the grid, in row-major order.
     pub fn iter_coordinates(&self) -> impl Iterator<Item = Coordinate> + '_ {
         self.cells.iter().enumerate().map(move |(i, _)| {
             let x = i % self.stride;
@@ -116,12 +116,13 @@ impl<T> Grid<T> {
             Coordinate(x as isize, y as isize)
         })
     }
-    // Iterates over the entries of the grid.
+
+    // Iterates over the coordinates and values of the grid, in row-major order.
     pub fn iter_pairs(&self) -> impl Iterator<Item = (Coordinate, &T)> + '_ {
-        self.cells.iter().enumerate().map(move |(i, _)| {
+        self.cells.iter().enumerate().map(move |(i, cell)| {
             let x = i % self.stride;
             let y = i / self.stride;
-            (Coordinate(x as isize, y as isize), &self.cells[i])
+            (Coordinate(x as isize, y as isize), cell)
         })
     }
 
@@ -182,30 +183,21 @@ where
 }
 
 impl<T> From<Vec<Vec<T>>> for Grid<T> {
-    // Creates a new Grid from a nested vectors of cells.
+    // Creates a new Grid from a nested vector of cells.
     fn from(v: Vec<Vec<T>>) -> Self {
-        if v.is_empty() {
+        // A nested vector of zero rows, or with empty rows, has no cells to store.
+        let Some(stride) = v.first().map(Vec::len).filter(|len| *len > 0) else {
             return Self {
                 stride: 0,
                 cells: Vec::new(),
             };
-        }
-
-        if v[0].is_empty() {
-            return Self {
-                stride: 0,
-                cells: Vec::new(),
-            };
-        }
-
-        let stride = v[0].len();
+        };
 
         let mut cells = Vec::<T>::with_capacity(v.len() * stride);
-        cells.extend(
-            v.into_iter()
-                .inspect(|a| assert!(a.len() == stride, "Rows must be of equal length"))
-                .flatten(),
-        );
+        for row in v {
+            assert!(row.len() == stride, "Rows must be of equal length");
+            cells.extend(row);
+        }
 
         Self { stride, cells }
     }
@@ -254,6 +246,18 @@ mod tests {
         ]);
         assert_eq!(grid.width(), 3);
         assert_eq!(grid.height(), 3);
+    }
+
+    /// An empty nested vector has zero width and zero height, and must not panic on height().
+    #[test]
+    fn test_grid_empty() {
+        let grid = Grid::<char>::from(Vec::new());
+        assert_eq!(grid.width(), 0);
+        assert_eq!(grid.height(), 0);
+
+        let grid = Grid::<char>::from(vec![Vec::new()]);
+        assert_eq!(grid.width(), 0);
+        assert_eq!(grid.height(), 0);
     }
 
     #[test]
@@ -325,6 +329,25 @@ mod tests {
         assert!(!grid.contains((3, 0)));
         assert!(!grid.contains((0, -1)));
         assert!(!grid.contains((0, 3)));
+    }
+
+    #[test]
+    fn test_iter_pairs() {
+        let grid = Grid::from(vec![vec!['a', 'b'], vec!['c', 'd']]);
+        let collected: Vec<(Coordinate, char)> = grid
+            .iter_pairs()
+            .map(|(coord, cell)| (coord, *cell))
+            .collect();
+
+        assert_eq!(
+            collected,
+            vec![
+                (Coordinate(0, 0), 'a'),
+                (Coordinate(1, 0), 'b'),
+                (Coordinate(0, 1), 'c'),
+                (Coordinate(1, 1), 'd'),
+            ]
+        );
     }
 
     #[test]
