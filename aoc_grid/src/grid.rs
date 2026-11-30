@@ -9,21 +9,58 @@ use std::{
 use crate::Coordinate;
 use crate::grid_index::GridIndex;
 
+#[derive(PartialEq, Clone, Hash, Eq, Debug)]
+pub enum GridError {
+    DimensionMismatch {
+        width1: usize,
+        height1: usize,
+        width2: usize,
+        height2: usize,
+    },
+    JaggedDimensions {
+        row: usize,
+        expected: usize,
+        actual: usize,
+    },
+    CapacityExceeded {
+        width: usize,
+        height: usize,
+    },
+}
+
 #[derive(PartialEq, Clone, Hash, Eq)]
 pub struct Grid<T> {
-    stride: usize,
+    width: usize,
+    height: usize,
     cells: Vec<T>,
 }
 
 impl<T> Grid<T> {
     // Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
+    // Panics for grids with dimensions that would overflow usize.
     pub fn new(width: usize, height: usize) -> Self
     where
         T: Default + Clone,
     {
-        let cells = vec![T::default(); width * height];
+        Grid::new_with_default(width, height, T::default())
+    }
+
+    // Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
+    // Panics for grids with dimensions that would overflow usize.
+    pub fn new_with_default(width: usize, height: usize, default: T) -> Self
+    where
+        T: Clone,
+    {
+        let w_isize = <isize>::try_from(width).expect("Grid width not representable by isize");
+        let h_isize = <isize>::try_from(height).expect("Grid height not representable by isize");
+        let capacity = w_isize
+            .checked_mul(h_isize)
+            .expect("Grid dimensions overflowed isize");
+
+        let cells = vec![default; capacity as usize];
         Self {
-            stride: width,
+            width,
+            height,
             cells,
         }
     }
@@ -33,28 +70,45 @@ impl<T> Grid<T> {
     pub fn new_from_iter<InputItem: Into<T>>(
         width: usize,
         height: usize,
-        cells: impl Iterator<Item = InputItem>,
+        cell_values: impl Iterator<Item = InputItem>,
     ) -> Self {
-        let cells: Vec<T> = cells.map(|e| e.into()).collect();
-        assert_eq!(cells.len(), width * height);
+        let capacity = width
+            .checked_mul(height)
+            .expect("Grid dimensions overflowed usize");
+
+        let mut cells: Vec<T> = Vec::with_capacity(capacity);
+        cells.extend(cell_values.map(Into::into));
+
+        assert_eq!(cells.len(), capacity);
         Self {
-            stride: width,
+            width,
+            height,
             cells,
         }
     }
 
-    // Height of the grid. An empty grid has zero height, also when it has zero width.
+    // Height of the grid.
     pub fn height(&self) -> usize {
-        self.cells.len().checked_div(self.stride).unwrap_or(0)
+        self.height
     }
 
     // Width of the grid
     pub const fn width(&self) -> usize {
-        self.stride
+        self.width
     }
 
-    // Wraps a coordinate to be inside the grid boundaries.
+    /// Wraps a coordinate to be inside the grid boundaries.
+    /// This simulates a toroidal grid, where coordinates wrap around at the edges.
+    /// This requires a coordinate representable by an isize, panics otherwise.
+    /// Zero-sized grids are considered empty and cannot have coordinates wrapped.
     pub fn wrap<U: GridIndex>(&self, pos: U) -> Coordinate {
+        if !pos.is_representable_by_isize() {
+            panic!("Coordinate not representable by an isize");
+        }
+        if self.width() == 0 || self.height() == 0 {
+            panic!("Cannot wrap coordinates in an empty grid");
+        }
+
         let w = self.width() as isize;
         let h = self.height() as isize;
 
@@ -65,68 +119,92 @@ impl<T> Grid<T> {
 
     // Linearizes a 2D coordinate into a 1D index, used for the underlying array.
     fn offset<U: GridIndex>(&self, pos: U) -> Option<usize> {
+        if !pos.is_representable_by_isize() {
+            return None;
+        }
+
         let x = pos.x();
         let y = pos.y();
         if x >= 0 && x < self.width() as isize && y >= 0 && y < self.height() as isize {
-            Some((y * self.stride as isize + x) as usize)
+            Some((y * self.width as isize + x) as usize)
         } else {
             None
         }
     }
 
-    // Returns a new grid with the same dimensions as self, but with each cell mapped to a new value.
-    pub fn map<U>(&self, f: impl Fn(&T) -> U) -> Grid<U> {
+    /// Returns a new grid with the same dimensions as self, but with each cell mapped to a new value.
+    pub fn map<U>(&self, f: impl FnMut(&T) -> U) -> Grid<U> {
         let cells = self.cells.iter().map(f).collect();
         Grid {
-            stride: self.stride,
+            width: self.width,
+            height: self.height,
             cells,
         }
     }
 
-    // Iterates over the cells of the grid.
+    /// Iterates over the cells of the grid.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.cells.iter()
     }
 
-    // Merges two grids together, cell by cell, with tuples per cell.
-    pub fn zip<U, V>(&self, other: &Grid<U>, f: impl Fn((&T, &U)) -> V) -> Grid<V> {
-        Grid::<V>::new_from_iter(
+    /// Combines two grids into a newly allocated grid, through a provided function, cell by cell.
+    /// Supplied function is only invoked when the dimensions match.
+    /// Returns an error if the dimensions of the two grids do not match.
+    pub fn try_zip_with<U, V>(
+        &self,
+        other: &Grid<U>,
+        mut f: impl FnMut(&T, &U) -> V,
+    ) -> Result<Grid<V>, GridError> {
+        if self.width() != other.width() || self.height() != other.height() {
+            return Err(GridError::DimensionMismatch {
+                width1: self.width(),
+                height1: self.height(),
+                width2: other.width(),
+                height2: other.height(),
+            });
+        }
+
+        Ok(Grid::<V>::new_from_iter(
             self.width(),
             self.height(),
-            self.iter().zip(other.iter()).map(|(a, b)| f((a, b))),
-        )
+            self.iter().zip(other.iter()).map(|(a, b)| f(a, b)),
+        ))
     }
 
-    // Retrieves a value from the grid, if the provided position is within the grid boundaries.
+    /// Retrieves a value from the grid, if the provided position is within the grid boundaries.
     pub fn get<U: GridIndex + Clone>(&self, pos: U) -> Option<&T> {
         Some(&self.cells[self.offset(pos)?])
     }
 
-    // Retrieves a mutable value from the grid, if the provided position is within the grid boundaries.
+    /// Retrieves a mutable value from the grid, if the provided position is within the grid boundaries.
     pub fn get_mut<U: GridIndex + Clone>(&mut self, pos: U) -> Option<&mut T> {
         let offset = self.offset(pos)?;
         Some(&mut self.cells[offset])
     }
 
-    // Iterates over the coordinates of the grid, in row-major order.
+    /// Iterates over the coordinates of the grid, in row-major order.
     pub fn iter_coordinates(&self) -> impl Iterator<Item = Coordinate> + '_ {
         self.cells.iter().enumerate().map(move |(i, _)| {
-            let x = i % self.stride;
-            let y = i / self.stride;
+            let x = i % self.width;
+            let y = i / self.width;
             Coordinate(x as isize, y as isize)
         })
     }
 
-    // Iterates over the coordinates and values of the grid, in row-major order.
+    /// Iterates over the coordinates and values of the grid, in row-major order.
     pub fn iter_pairs(&self) -> impl Iterator<Item = (Coordinate, &T)> + '_ {
         self.cells.iter().enumerate().map(move |(i, cell)| {
-            let x = i % self.stride;
-            let y = i / self.stride;
+            let x = i % self.width;
+            let y = i / self.width;
             (Coordinate(x as isize, y as isize), cell)
         })
     }
 
     pub fn contains<U: GridIndex>(&self, pos: U) -> bool {
+        if !pos.is_representable_by_isize() {
+            return false;
+        }
+
         let x = pos.x();
         let y = pos.y();
         x >= 0 && (x < self.width() as isize) && y >= 0 && y < (self.height() as isize)
@@ -168,38 +246,71 @@ where
 {
     // Returns a new grid with the same dimensions as self, with the rows and columns swapped.
     pub fn transpose(&self) -> Self {
-        let new_stride = self.height();
         let mut cells = Vec::<T>::with_capacity(self.cells.len());
         for x in 0..self.width() {
             for y in 0..self.height() {
-                cells.push(self.cells[y * self.stride + x].clone());
+                cells.push(self.cells[y * self.width + x].clone());
             }
         }
         Self {
-            stride: new_stride,
+            width: self.height(),
+            height: self.width(),
             cells,
         }
     }
 }
 
-impl<T> From<Vec<Vec<T>>> for Grid<T> {
-    // Creates a new Grid from a nested vector of cells.
-    fn from(v: Vec<Vec<T>>) -> Self {
+impl<T> TryFrom<Vec<Vec<T>>> for Grid<T> {
+    type Error = GridError;
+
+    /// Creates a new Grid from a nested vector of cells.
+    ///
+    /// Returns an error if the nested vector has jagged dimensions.
+    ///
+    /// Returns an empty grid if the nested vector has zero rows or if the first row is empty.
+    fn try_from(v: Vec<Vec<T>>) -> Result<Self, Self::Error> {
         // A nested vector of zero rows, or with empty rows, has no cells to store.
-        let Some(stride) = v.first().map(Vec::len).filter(|len| *len > 0) else {
-            return Self {
-                stride: 0,
+        let Some(new_width) = v.first().map(Vec::len) else {
+            return Ok(Self {
+                width: 0,
+                height: v.len(),
                 cells: Vec::new(),
-            };
+            });
         };
 
-        let mut cells = Vec::<T>::with_capacity(v.len() * stride);
+        if let Some(bad_row_idx) = v.iter().enumerate().find_map(|(idx, row)| {
+            if row.len() != new_width {
+                Some(idx)
+            } else {
+                None
+            }
+        }) {
+            return Err(GridError::JaggedDimensions {
+                row: bad_row_idx,
+                expected: new_width,
+                actual: v[bad_row_idx].len(),
+            });
+        }
+
+        let new_height = v.len();
+        let new_capacity =
+            new_height
+                .checked_mul(new_width)
+                .ok_or(GridError::CapacityExceeded {
+                    width: new_width,
+                    height: new_height,
+                })?;
+
+        let mut cells = Vec::<T>::with_capacity(new_capacity);
         for row in v {
-            assert!(row.len() == stride, "Rows must be of equal length");
             cells.extend(row);
         }
 
-        Self { stride, cells }
+        Ok(Self {
+            width: new_width,
+            height: new_height,
+            cells,
+        })
     }
 }
 
@@ -239,34 +350,61 @@ mod tests {
 
     #[test]
     fn test_grid_new() {
-        let grid = Grid::from(vec![
+        let grid = Grid::try_from(vec![
             vec!['a', 'b', 'c'],
             vec!['d', 'e', 'f'],
             vec!['g', 'h', 'i'],
-        ]);
+        ])
+        .unwrap();
         assert_eq!(grid.width(), 3);
         assert_eq!(grid.height(), 3);
+    }
+
+    #[test]
+    fn test_grid_new_fail_jagged() {
+        let result = Grid::try_from(vec![vec!['a', 'b', 'c'], vec!['d', 'e']]);
+        assert!(matches!(
+            result,
+            Err(GridError::JaggedDimensions {
+                row: 1,
+                expected: 3,
+                actual: 2,
+            })
+        ));
+    }
+    #[test]
+    fn test_grid_new_fail_jagged_empty_row() {
+        let result = Grid::try_from(vec![vec![], vec!['d', 'e']]);
+        assert!(matches!(
+            result,
+            Err(GridError::JaggedDimensions {
+                row: 1,
+                expected: 0,
+                actual: 2,
+            })
+        ));
     }
 
     /// An empty nested vector has zero width and zero height, and must not panic on height().
     #[test]
     fn test_grid_empty() {
-        let grid = Grid::<char>::from(Vec::new());
+        let grid = Grid::<char>::try_from(Vec::new()).unwrap();
         assert_eq!(grid.width(), 0);
         assert_eq!(grid.height(), 0);
 
-        let grid = Grid::<char>::from(vec![Vec::new()]);
+        let grid = Grid::<char>::try_from(vec![Vec::new()]).unwrap();
         assert_eq!(grid.width(), 0);
-        assert_eq!(grid.height(), 0);
+        assert_eq!(grid.height(), 1);
     }
 
     #[test]
     fn test_grid_index() {
-        let grid = Grid::from(vec![
+        let grid = Grid::try_from(vec![
             vec!['a', 'b', 'c'],
             vec!['d', 'e', 'f'],
             vec!['g', 'h', 'i'],
-        ]);
+        ])
+        .unwrap();
 
         assert_eq!(grid[(0, 0)], 'a');
         assert_eq!(grid[(1, 0)], 'b');
@@ -281,11 +419,12 @@ mod tests {
 
     #[test]
     fn test_grid_get() {
-        let grid = Grid::from(vec![
+        let grid = Grid::try_from(vec![
             vec!['a', 'b', 'c'],
             vec!['d', 'e', 'f'],
             vec!['g', 'h', 'i'],
-        ]);
+        ])
+        .unwrap();
         assert_eq!(grid.get((0, 0)), Some(&'a'));
         assert_eq!(grid.get((1, 0)), Some(&'b'));
         assert_eq!(grid.get((2, 0)), Some(&'c'));
@@ -307,11 +446,12 @@ mod tests {
 
     #[test]
     fn test_grid_entry() {
-        let grid = Grid::from(vec![
+        let grid = Grid::try_from(vec![
             vec!['a', 'b', 'c'],
             vec!['d', 'e', 'f'],
             vec!['g', 'h', 'i'],
-        ]);
+        ])
+        .unwrap();
         assert_eq!(grid.get((0, 0)), Some(&'a'));
         assert_eq!(grid.get((1, 0)), Some(&'b'));
         assert_eq!(grid.get((4, 0)), None);
@@ -319,11 +459,12 @@ mod tests {
 
     #[test]
     fn test_grid_contains() {
-        let grid = Grid::from(vec![
+        let grid = Grid::try_from(vec![
             vec!['a', 'b', 'c'],
             vec!['d', 'e', 'f'],
             vec!['g', 'h', 'i'],
-        ]);
+        ])
+        .unwrap();
         assert!(grid.contains((0, 0)));
         assert!(!grid.contains((-1, 0)));
         assert!(!grid.contains((3, 0)));
@@ -333,7 +474,7 @@ mod tests {
 
     #[test]
     fn test_iter_pairs() {
-        let grid = Grid::from(vec![vec!['a', 'b'], vec!['c', 'd']]);
+        let grid = Grid::try_from(vec![vec!['a', 'b'], vec!['c', 'd']]).unwrap();
         let collected: Vec<(Coordinate, char)> = grid
             .iter_pairs()
             .map(|(coord, cell)| (coord, *cell))
@@ -352,7 +493,7 @@ mod tests {
 
     #[test]
     fn test_transpose() {
-        let grid = Grid::from(vec![vec!['a', 'b', 'c'], vec!['d', 'e', 'f']]);
+        let grid = Grid::try_from(vec![vec!['a', 'b', 'c'], vec!['d', 'e', 'f']]).unwrap();
 
         let transposed = grid.transpose();
 
@@ -365,5 +506,55 @@ mod tests {
         assert_eq!(transposed[(1, 0)], 'd');
         assert_eq!(transposed[(1, 1)], 'e');
         assert_eq!(transposed[(1, 2)], 'f');
+    }
+
+    #[test]
+    fn test_transpose_twice_empty() {
+        let grid: Grid<char> = Grid::try_from(vec![vec![]]).unwrap();
+        assert_eq!(grid.width(), 0);
+        assert_eq!(grid.height(), 1);
+
+        let transposed = grid.transpose().transpose();
+
+        assert_eq!(transposed.width(), 0);
+        assert_eq!(transposed.height(), 1);
+    }
+    #[test]
+    fn test_test_zip_with_mut() {
+        let grid1 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
+        let grid2 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
+
+        let mut count = 0;
+        let zipped = grid1
+            .try_zip_with(&grid2, |a, b| {
+                count += 1;
+                a - b
+            })
+            .unwrap();
+
+        assert_eq!(count, 6);
+
+        assert_eq!(
+            zipped,
+            Grid::<u8>::new_from_iter(3, 2, [0, 0, 0, 0, 0, 0].iter().cloned())
+        );
+    }
+
+    #[test]
+    fn test_zip_with_dimension_flipped() {
+        let grid1 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
+        let grid2 = Grid::<u8>::new_from_iter(2, 3, 1..=6);
+
+        let result = grid1.try_zip_with(&grid2, |a, b| a + b);
+
+        assert_eq!(
+            result,
+            Err(GridError::DimensionMismatch {
+                width1: 3,
+                height1: 2,
+                width2: 2,
+                height2: 3
+            })
+        );
     }
 }

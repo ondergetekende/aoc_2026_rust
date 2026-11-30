@@ -52,6 +52,9 @@ where
     T: GridIndex,
 {
     fn eq(&self, other: &T) -> bool {
+        if !other.is_representable_by_isize() {
+            return false;
+        }
         self.0 == other.x() && self.1 == other.y()
     }
 }

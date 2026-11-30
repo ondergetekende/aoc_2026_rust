@@ -4,6 +4,7 @@ use crate::Coordinate;
 pub trait GridIndex {
     fn x(&self) -> isize;
     fn y(&self) -> isize;
+    fn is_representable_by_isize(&self) -> bool;
 }
 
 #[macro_export]
@@ -17,6 +18,10 @@ macro_rules! implement_conversion {
             fn y(&self) -> isize {
                 self.1 as isize
             }
+
+            fn is_representable_by_isize(&self) -> bool {
+                <isize>::try_from(self.0).is_ok() && <isize>::try_from(self.1).is_ok()
+            }
         }
         impl GridIndex for &($t, $t) {
             fn x(&self) -> isize {
@@ -25,6 +30,10 @@ macro_rules! implement_conversion {
 
             fn y(&self) -> isize {
                 self.1 as isize
+            }
+
+            fn is_representable_by_isize(&self) -> bool {
+                <isize>::try_from(self.0).is_ok() && <isize>::try_from(self.1).is_ok()
             }
         }
     };
@@ -51,7 +60,12 @@ impl GridIndex for Coordinate {
     fn y(&self) -> isize {
         self.1
     }
+
+    fn is_representable_by_isize(&self) -> bool {
+        true
+    }
 }
+
 impl GridIndex for &Coordinate {
     fn x(&self) -> isize {
         self.0
@@ -59,5 +73,9 @@ impl GridIndex for &Coordinate {
 
     fn y(&self) -> isize {
         self.1
+    }
+
+    fn is_representable_by_isize(&self) -> bool {
+        true
     }
 }

@@ -1,8 +1,8 @@
 use std::cmp::min;
 
 use nom::{
-    self, bytes::complete::tag, character::complete::multispace0, combinator::map, error::Error,
-    sequence::delimited, Finish, IResult, Parser,
+    self, Finish, IResult, Parser, bytes::complete::tag, character::complete::multispace0,
+    combinator::map, error::Error, sequence::delimited,
 };
 
 use crate::puzzle::PuzzleInput;
