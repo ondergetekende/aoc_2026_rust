@@ -8,6 +8,12 @@ I'm also not striving to do all the puzzles, as I don't want to neglect my other
 
 The toolchain is pinned to the latest stable Rust release in `rust-toolchain.toml`.
 
+# Agent and LLM use
+
+It's 2026, agents are everywhere. We need projects like these to prevent skill atrophy.
+
+Of course, I'll solve all of these puzzles myself, but I will use agents and LLMs to improve the learning process, by having an LLM review my work after a succesful solve. I will apply their changes manually, ensuring I understand and agree with them before merging.
+
 # Operating this environment
 
 * Install [cargo-generate](https://cargo-generate.github.io/cargo-generate/) (`cargo install cargo-generate`).
