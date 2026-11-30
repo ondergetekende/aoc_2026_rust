@@ -1,24 +1,28 @@
 use crate::coordinate::Coordinate;
 use std::ops::{Add, AddAssign, Mul, Neg, Sub, SubAssign};
 
-/// A cardinal direction.
+/// A direction on a grid.
+///
+/// The variants are declared in clockwise order, starting at Up. The discriminant of a variant is
+/// therefore equal to its index in [`Direction::CARDINAL_8`], and the rotation helpers rely on that
+/// invariant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
-    Up = 0,
-    UpRight = 1,
-    Right = 2,
-    DownRight = 3,
-    Down = 4,
-    UpLeft = 5,
-    Left = 6,
-    DownLeft = 7,
+    Up,
+    UpRight,
+    Right,
+    DownRight,
+    Down,
+    DownLeft,
+    Left,
+    UpLeft,
 }
 
 impl Direction {
     // The four cardinal directions, not including diagonals.
     pub const CARDINAL_4: [Self; 4] = [Self::Up, Self::Right, Self::Down, Self::Left];
 
-    // The eight cardinal directions, including diagonals.
+    // The eight cardinal directions, including diagonals, in clockwise order.
     pub const CARDINAL_8: [Self; 8] = [
         Self::Up,
         Self::UpRight,
@@ -30,135 +34,56 @@ impl Direction {
         Self::UpLeft,
     ];
 
-    const fn intval(&self) -> isize {
-        match self {
-            Self::Up => 0,
-            Self::UpRight => 1,
-            Self::Right => 2,
-            Self::DownRight => 3,
-            Self::Down => 4,
-            Self::DownLeft => 5,
-            Self::Left => 6,
-            Self::UpLeft => 7,
-        }
-    }
-
-    pub fn rotate_clockwise_4(self, steps: isize) -> Self {
-        let s: isize = (self.intval() + steps * 2).rem_euclid(8);
-        Direction::CARDINAL_8[s as usize]
-    }
-
-    pub const fn rotate_clockwise_8(self, steps: isize) -> Self {
-        let s: isize = (self.intval() + steps).rem_euclid(8);
-        Direction::CARDINAL_8[s as usize]
-    }
-
-    pub const fn counter_clockwise_4(self) -> Self {
-        match self {
-            Self::Up => Self::Left,
-            Self::Left => Self::Down,
-            Self::Down => Self::Right,
-            Self::Right => Self::Up,
-
-            Self::UpRight => Self::UpLeft,
-            Self::UpLeft => Self::DownLeft,
-            Self::DownLeft => Self::DownRight,
-            Self::DownRight => Self::UpRight,
-        }
-    }
-
-    pub const fn counter_clockwise_8(self) -> Self {
-        match self {
-            Self::Up => Self::UpLeft,
-            Self::UpLeft => Self::Left,
-            Self::Left => Self::DownLeft,
-            Self::DownLeft => Self::Down,
-            Self::Down => Self::DownRight,
-            Self::DownRight => Self::Right,
-            Self::Right => Self::UpRight,
-            Self::UpRight => Self::Up,
-        }
-    }
+    /// Rotates by `steps` quarter turns (90 degrees) clockwise. Diagonal directions rotate by 90
+    /// degrees as well, so they move to the next diagonal.
     #[must_use]
-    pub const fn clockwise_8(self) -> Self {
-        match self {
-            Self::Up => Self::UpRight,
-            Self::UpRight => Self::Right,
-            Self::Right => Self::DownRight,
-            Self::DownRight => Self::Down,
-            Self::Down => Self::DownLeft,
-            Self::DownLeft => Self::Left,
-            Self::Left => Self::UpLeft,
-            Self::UpLeft => Self::Up,
-        }
+    pub const fn rotate_clockwise_4(self, steps: isize) -> Self {
+        Self::CARDINAL_8[(self as isize + steps * 2).rem_euclid(8) as usize]
+    }
+
+    /// Rotates by `steps` eighth turns (45 degrees) clockwise.
+    #[must_use]
+    pub const fn rotate_clockwise_8(self, steps: isize) -> Self {
+        Self::CARDINAL_8[(self as isize + steps).rem_euclid(8) as usize]
     }
 
     #[must_use]
     pub const fn clockwise_4(self) -> Self {
-        match self {
-            Self::Up => Self::Right,
-            Self::Right => Self::Down,
-            Self::Down => Self::Left,
-            Self::Left => Self::Up,
+        self.rotate_clockwise_4(1)
+    }
 
-            Self::UpRight => Self::DownRight,
-            Self::DownRight => Self::DownLeft,
-            Self::DownLeft => Self::UpLeft,
-            Self::UpLeft => Self::UpRight,
-        }
+    #[must_use]
+    pub const fn counter_clockwise_4(self) -> Self {
+        self.rotate_clockwise_4(-1)
+    }
+
+    #[must_use]
+    pub const fn clockwise_8(self) -> Self {
+        self.rotate_clockwise_8(1)
+    }
+
+    #[must_use]
+    pub const fn counter_clockwise_8(self) -> Self {
+        self.rotate_clockwise_8(-1)
     }
 
     #[must_use]
     pub const fn opposite(self) -> Self {
-        match self {
-            Self::Up => Self::Down,
-            Self::Down => Self::Up,
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-
-            Self::UpRight => Self::DownLeft,
-            Self::DownLeft => Self::UpRight,
-            Self::UpLeft => Self::DownRight,
-            Self::DownRight => Self::UpLeft,
-        }
+        self.rotate_clockwise_4(2)
     }
 }
 
-impl TryFrom<isize> for Direction {
-    type Error = ();
-
-    fn try_from(value: isize) -> Result<Self, Self::Error> {
-        let value = value.rem_euclid(value);
-        match value {
-            0 => Ok(Self::Up),
-            1 => Ok(Self::UpRight),
-            2 => Ok(Self::Right),
-            3 => Ok(Self::DownRight),
-            4 => Ok(Self::Down),
-            5 => Ok(Self::DownLeft),
-            6 => Ok(Self::Left),
-            7 => Ok(Self::UpLeft),
-            _ => Err(()),
-        }
+impl From<isize> for Direction {
+    /// Converts a direction index to a direction, wrapping out-of-range values.
+    fn from(value: isize) -> Self {
+        Self::CARDINAL_8[value.rem_euclid(8) as usize]
     }
 }
 
-impl TryFrom<usize> for Direction {
-    type Error = ();
-
-    fn try_from(value: usize) -> Result<Self, Self::Error> {
-        let value = value.rem_euclid(value);
-        match value {
-            0 => Ok(Self::Up),
-            1 => Ok(Self::UpRight),
-            2 => Ok(Self::Right),
-            3 => Ok(Self::DownRight),
-            4 => Ok(Self::Down),
-            5 => Ok(Self::DownLeft),
-            6 => Ok(Self::Left),
-            7 => Ok(Self::UpLeft),
-            _ => Err(()),
-        }
+impl From<usize> for Direction {
+    /// Converts a direction index to a direction, wrapping out-of-range values.
+    fn from(value: usize) -> Self {
+        Self::CARDINAL_8[value % 8]
     }
 }
 
@@ -293,6 +218,15 @@ mod tests {
         assert_eq!(Coordinate(1, 1), Coordinate::from(Direction::DownRight));
         assert_eq!(Coordinate(-1, 1), Coordinate::from(Direction::DownLeft));
     }
+
+    /// The rotation helpers index CARDINAL_8 by discriminant, so declaration order must match it.
+    #[test]
+    fn test_discriminant_matches_cardinal_order() {
+        for (index, direction) in Direction::CARDINAL_8.iter().enumerate() {
+            assert_eq!(*direction as usize, index);
+        }
+    }
+
     #[test]
     fn test_rotation() {
         assert_eq!(Direction::Up, Direction::Left.clockwise_4());
@@ -301,8 +235,24 @@ mod tests {
         assert_eq!(Direction::Up, Direction::Up.rotate_clockwise_4(0));
         assert_eq!(Direction::Right, Direction::Up.rotate_clockwise_4(1));
         assert_eq!(Direction::Left, Direction::Up.rotate_clockwise_8(-2));
+        assert_eq!(Direction::Down, Direction::Up.opposite());
+        assert_eq!(
+            Direction::Up,
+            Direction::Up.counter_clockwise_4().clockwise_4()
+        );
 
         assert_eq!(Direction::UpLeft.rotate_clockwise_4(0), Direction::UpLeft);
+    }
+
+    #[test]
+    fn test_from_index_wraps() {
+        assert_eq!(Direction::Up, Direction::from(0isize));
+        assert_eq!(Direction::UpLeft, Direction::from(7isize));
+        assert_eq!(Direction::Up, Direction::from(8isize));
+        assert_eq!(Direction::UpLeft, Direction::from(-1isize));
+        assert_eq!(Direction::Up, Direction::from(0usize));
+        assert_eq!(Direction::UpLeft, Direction::from(7usize));
+        assert_eq!(Direction::Up, Direction::from(8usize));
     }
 
     #[test]
