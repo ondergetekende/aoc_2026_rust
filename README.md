@@ -20,8 +20,9 @@ The toolchain is pinned to the latest stable Rust release in `rust-toolchain.tom
 
 # Continuous integration
 
-Linting and testing are not running in CI yet: the workflow still has to be added.
-Once it lands it runs `cargo fmt --all --check`,
-`cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` on every
-push and pull request. It does not need the puzzle inputs, because the inputs are read at run
-time rather than embedded at compile time.
+Every push to `main` and every pull request runs `.github/workflows/ci.yml`:
+
+* **Lint**: `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`.
+* **Test**: `cargo test --workspace`.
+
+The lint and test jobs do not need the puzzle inputs, because the inputs are read at run time rather than embedded at compile time.
