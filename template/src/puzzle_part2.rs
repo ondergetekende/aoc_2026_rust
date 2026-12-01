@@ -24,10 +24,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires input.txt, which is not committed"]
+    #[ignore = "requires local {{project-name}}/input.txt"]
     fn test_solve_final_input() {
-        let input = crate::puzzle::read_input().unwrap();
-        let input = PuzzleInput::try_from(input.as_str()).unwrap();
+        let input = crate::puzzle::read_input("input.txt").expect("Need input.txt");
+        let input = PuzzleInput::try_from(input.as_str()).expect("Failed to parse input");
         assert_eq!(input.part2(), "UNSOLVED");
     }
 }

@@ -20,7 +20,10 @@ impl TryFrom<&str> for PuzzleInput {
 
     fn try_from(s: &str) -> Result<Self, Self::Error> {
         match parse_puzzle(s).finish() {
-            Ok((_remaining, puzzle_input)) => {
+            Ok((remaining, puzzle_input)) => {
+                if !remaining.is_empty() {
+                    return Err(format!("Unexpected remaining input: {remaining}"));
+                }
                 puzzle_input.validate_assumptions()?;
                 Ok(puzzle_input)
             }
@@ -48,6 +51,7 @@ mod tests {
 
     #[rstest]
     #[case::not_valid("Not valid input")]
+    #[case::trailing_input("TODO\nunexpected")]
     #[case::empty("")]
     /// Verifies that invalid input is rejected.
     fn test_puzzle_input_from_str_bad(#[case] input: &str) {

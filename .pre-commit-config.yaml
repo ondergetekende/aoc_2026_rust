@@ -5,5 +5,4 @@ repos:
     -   id: fmt
     -   id: cargo-check
     -   id: clippy
-exclude: |
-  ^template/
+exclude: '^template/'

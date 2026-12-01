@@ -24,6 +24,11 @@ Of course, I'll solve all of these puzzles myself, but I will use agents and LLM
     * `cargo run` to run the code, which solves the puzzle for `dayNN/input.txt`.
     * `cargo criterion` or `cargo bench` to run benchmarks.
 
+From the workspace root, run `cargo bench -p dayNN --bench criterion`, replacing
+`dayNN` with the crate name. It reads `dayNN/input.txt` once, outside the measurements, and reports
+parsing, part 1, and part 2 separately. If the file is absent, the benchmark
+prints a skip message rather than timing the example.
+
 # Continuous integration
 
 Every push to `main` and every pull request runs `.github/workflows/ci.yml`:
