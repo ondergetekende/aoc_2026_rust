@@ -4,6 +4,7 @@
 use std::{
     fmt::{self},
     ops::{Index, IndexMut},
+    str::FromStr,
 };
 
 use crate::Coordinate;
@@ -25,6 +26,14 @@ pub enum GridError {
     CapacityExceeded {
         width: usize,
         height: usize,
+    },
+    InsufficientCells {
+        expected: usize,
+        actual: usize,
+    },
+    ExcessCells {
+        expected: usize,
+        actual: usize,
     },
 }
 
@@ -72,11 +81,11 @@ impl<T> Grid<T> {
 
     /// Creates a new Grid with the given width and height, with each cell initialized to the given value.
     /// The provided iterator must yield exactly width * height elements, and be in row-major order (i.e. entire rows are provided consecutively).
-    pub fn new_from_iter<InputItem: Into<T>>(
+    pub fn try_from_iter(
         width: usize,
         height: usize,
-        cell_values: impl Iterator<Item = InputItem>,
-    ) -> Self {
+        cell_values: impl IntoIterator<Item = T>,
+    ) -> Result<Self, GridError> {
         let w_isize = <isize>::try_from(width).expect("Grid width not representable by isize");
         let h_isize = <isize>::try_from(height).expect("Grid height not representable by isize");
         let capacity = w_isize
@@ -84,14 +93,38 @@ impl<T> Grid<T> {
             .expect("Grid dimensions overflowed isize") as usize;
 
         let mut cells: Vec<T> = Vec::with_capacity(capacity);
-        cells.extend(cell_values.map(Into::into));
+        cells.extend(cell_values);
 
-        assert_eq!(cells.len(), capacity);
-        Self {
+        if cells.len() < capacity {
+            return Err(GridError::InsufficientCells {
+                expected: capacity,
+                actual: cells.len(),
+            });
+        }
+        if cells.len() > capacity {
+            return Err(GridError::ExcessCells {
+                expected: capacity,
+                actual: cells.len(),
+            });
+        }
+
+        Ok(Self {
             width,
             height,
             cells,
-        }
+        })
+    }
+
+    pub fn try_from_nested_iter(
+        nested: impl IntoIterator<Item = impl IntoIterator<Item = T>>,
+    ) -> Result<Self, GridError> {
+        // Build an intermediate 2D vector from the nested iterator. Each row is collected into a Vec<T>.
+        let v = nested
+            .into_iter()
+            .map(|row| row.into_iter().collect::<Vec<T>>())
+            .collect::<Vec<Vec<T>>>();
+
+        Grid::try_from(v)
     }
 
     /// Returns a new grid, with the cell contents rearranged such that rows become columns and columns become rows.
@@ -199,11 +232,11 @@ impl<T> Grid<T> {
             });
         }
 
-        Ok(Grid::<V>::new_from_iter(
+        Grid::<V>::try_from_iter(
             self.width(),
             self.height(),
             self.iter().zip(other.iter()).map(|(a, b)| f(a, b)),
-        ))
+        )
     }
 
     /// Retrieves a value from the grid, if the provided position is within the grid boundaries.
@@ -377,6 +410,18 @@ impl<T> TryFrom<Vec<Vec<T>>> for Grid<T> {
     }
 }
 
+/// Implements parsing a grid of characters from a string. Each line represents a row in the grid.
+/// Each line in the string becomes a row in the grid, and each character becomes a cell.
+/// Trailing newlines are ignored.
+impl FromStr for Grid<char> {
+    type Err = GridError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let rows: Vec<Vec<char>> = s.lines().map(|line| line.chars().collect()).collect();
+        Grid::try_from(rows)
+    }
+}
+
 impl<T> fmt::Display for Grid<T>
 where
     char: From<T>,
@@ -446,6 +491,40 @@ mod tests {
                 actual: 2,
             })
         ));
+    }
+
+    #[test]
+    fn test_grid_from_str() {
+        let s = "abc\ndef\nghi";
+        let grid = Grid::<char>::from_str(s).unwrap();
+        assert_eq!(grid.width(), 3);
+        assert_eq!(grid.height(), 3);
+        assert_eq!(grid[(0, 0)], 'a');
+        assert_eq!(grid[(1, 0)], 'b');
+        assert_eq!(grid[(2, 0)], 'c');
+        assert_eq!(grid[(0, 1)], 'd');
+        assert_eq!(grid[(1, 1)], 'e');
+        assert_eq!(grid[(2, 1)], 'f');
+        assert_eq!(grid[(0, 2)], 'g');
+        assert_eq!(grid[(1, 2)], 'h');
+        assert_eq!(grid[(2, 2)], 'i');
+    }
+
+    #[test]
+    fn test_grid_from_empty_str() {
+        let grid = Grid::<char>::from_str("").unwrap();
+        assert_eq!(grid.width(), 0);
+        assert_eq!(grid.height(), 0);
+        let grid = Grid::<char>::from_str("\r\n").unwrap();
+        assert_eq!(grid.width(), 0);
+        assert_eq!(grid.height(), 1);
+    }
+
+    #[test]
+    fn test_grid_from_empty_str_trailing_newline() {
+        let grid1 = Grid::<char>::from_str("ab\ncd").unwrap();
+        let grid2 = Grid::<char>::from_str("ab\ncd\n").unwrap();
+        assert_eq!(grid1, grid2);
     }
 
     /// An empty nested vector has zero width and zero height, and must not panic on height().
@@ -610,8 +689,8 @@ mod tests {
 
     #[test]
     fn test_test_zip_with_mut() {
-        let grid1 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
-        let grid2 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
+        let grid1 = Grid::<u8>::try_from_iter(3, 2, 1..=6).unwrap();
+        let grid2 = Grid::<u8>::try_from_iter(3, 2, 1..=6).unwrap();
 
         let mut count = 0;
         let zipped = grid1
@@ -625,14 +704,14 @@ mod tests {
 
         assert_eq!(
             zipped,
-            Grid::<u8>::new_from_iter(3, 2, [0, 0, 0, 0, 0, 0].iter().cloned())
+            Grid::<u8>::try_from_iter(3, 2, [0, 0, 0, 0, 0, 0].iter().cloned()).unwrap()
         );
     }
 
     #[test]
     fn test_zip_with_dimension_flipped() {
-        let grid1 = Grid::<u8>::new_from_iter(3, 2, 1..=6);
-        let grid2 = Grid::<u8>::new_from_iter(2, 3, 1..=6);
+        let grid1 = Grid::<u8>::try_from_iter(3, 2, 1..=6).unwrap();
+        let grid2 = Grid::<u8>::try_from_iter(2, 3, 1..=6).unwrap();
 
         let result = grid1.try_zip_with(&grid2, |a, b| a + b);
 
