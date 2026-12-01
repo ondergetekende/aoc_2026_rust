@@ -28,16 +28,21 @@ pub enum GridError {
     },
 }
 
-#[derive(PartialEq, Clone, Hash, Eq)]
+/// A 2D grid of cells, indexed by x and y coordinates.
+/// The origin (0, 0) is at the top-left corner of the grid, extending down and to the right.
+#[derive(Clone, PartialEq, Hash, Eq)]
 pub struct Grid<T> {
+    /// The width of the grid (i.e. the number of columns).
     width: usize,
+    /// The height of the grid (i.e. the number of rows).
     height: usize,
+    /// The cells of the grid, stored in row-major order (i.e. entire rows are stored consecutively).
     cells: Vec<T>,
 }
 
 impl<T> Grid<T> {
-    // Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
-    // Panics for grids with dimensions that would overflow usize.
+    /// Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
+    /// Panics for grids with dimensions that would overflow isize.
     pub fn new(width: usize, height: usize) -> Self
     where
         T: Default + Clone,
@@ -45,8 +50,8 @@ impl<T> Grid<T> {
         Grid::new_with_default(width, height, T::default())
     }
 
-    // Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
-    // Panics for grids with dimensions that would overflow usize.
+    /// Creates a new Grid with the given width and height, with each cell initialized to the default value of T.
+    /// Panics for grids with dimensions that would overflow isize.
     pub fn new_with_default(width: usize, height: usize, default: T) -> Self
     where
         T: Clone,
@@ -65,16 +70,18 @@ impl<T> Grid<T> {
         }
     }
 
-    // Creates a new Grid with the given width and height, with each cell initialized to the given value.
-    // The provided iterator must yield exactly width * height elements, and be in row-major order.
+    /// Creates a new Grid with the given width and height, with each cell initialized to the given value.
+    /// The provided iterator must yield exactly width * height elements, and be in row-major order (i.e. entire rows are provided consecutively).
     pub fn new_from_iter<InputItem: Into<T>>(
         width: usize,
         height: usize,
         cell_values: impl Iterator<Item = InputItem>,
     ) -> Self {
-        let capacity = width
-            .checked_mul(height)
-            .expect("Grid dimensions overflowed usize");
+        let w_isize = <isize>::try_from(width).expect("Grid width not representable by isize");
+        let h_isize = <isize>::try_from(height).expect("Grid height not representable by isize");
+        let capacity = w_isize
+            .checked_mul(h_isize)
+            .expect("Grid dimensions overflowed isize") as usize;
 
         let mut cells: Vec<T> = Vec::with_capacity(capacity);
         cells.extend(cell_values.map(Into::into));
@@ -87,12 +94,34 @@ impl<T> Grid<T> {
         }
     }
 
-    // Height of the grid.
+    /// Returns a new grid, with the cell contents rearranged such that rows become columns and columns become rows.
+    pub fn transpose(self) -> Self {
+        let width = self.width();
+        let height = self.height();
+
+        let mut cells = Vec::<T>::with_capacity(self.cells.len());
+
+        // Make a vector of optional slots to hold the transposed cells. This allows us to move cells into their new positions without cloning.
+        let mut slots: Vec<Option<T>> = self.cells.into_iter().map(Some).collect();
+
+        for x in 0..width {
+            for y in 0..height {
+                cells.push(slots[y * width + x].take().unwrap());
+            }
+        }
+        Self {
+            width: height,
+            height: width,
+            cells,
+        }
+    }
+
+    /// Returns the height of the grid (number of rows).
     pub fn height(&self) -> usize {
         self.height
     }
 
-    // Width of the grid
+    /// Returns the width of the grid (number of columns).
     pub const fn width(&self) -> usize {
         self.width
     }
@@ -117,7 +146,8 @@ impl<T> Grid<T> {
         Coordinate::new(x, y)
     }
 
-    // Linearizes a 2D coordinate into a 1D index, used for the underlying array.
+    /// Linearizes a 2D coordinate into a 1D index, to use for the underlying array.
+    /// Coordinates outside the grid boundaries will return None.
     fn offset<U: GridIndex>(&self, pos: U) -> Option<usize> {
         if !pos.is_representable_by_isize() {
             return None;
@@ -132,9 +162,9 @@ impl<T> Grid<T> {
         }
     }
 
-    /// Returns a new grid with the same dimensions as self, but with each cell mapped to a new value.
-    pub fn map<U>(&self, f: impl FnMut(&T) -> U) -> Grid<U> {
-        let cells = self.cells.iter().map(f).collect();
+    /// Builds a new grid with the same dimensions as self, but with each cell mapped to a new value.
+    pub fn map<U>(self, f: impl FnMut(T) -> U) -> Grid<U> {
+        let cells = self.cells.into_iter().map(f).collect();
         Grid {
             width: self.width,
             height: self.height,
@@ -145,6 +175,11 @@ impl<T> Grid<T> {
     /// Iterates over the cells of the grid.
     pub fn iter(&self) -> impl Iterator<Item = &T> {
         self.cells.iter()
+    }
+
+    /// Iterates over the mutable cells of the grid.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.cells.iter_mut()
     }
 
     /// Combines two grids into a newly allocated grid, through a provided function, cell by cell.
@@ -172,17 +207,39 @@ impl<T> Grid<T> {
     }
 
     /// Retrieves a value from the grid, if the provided position is within the grid boundaries.
-    pub fn get<U: GridIndex + Clone>(&self, pos: U) -> Option<&T> {
+    /// Returns None if the position is outside the grid boundaries.
+    #[must_use]
+    pub fn get<U: GridIndex>(&self, pos: U) -> Option<&T> {
         Some(&self.cells[self.offset(pos)?])
     }
 
+    /// Retrieves a value from the grid, wrapping around the edges if necessary.
+    /// Panics if the position is not representable by an isize or if the grid is empty.
+    #[must_use]
+    pub fn get_wrapped<U: GridIndex>(&self, pos: U) -> &T {
+        let wrapped = self.wrap(pos);
+        &self.cells[self.offset(wrapped).unwrap()]
+    }
+
     /// Retrieves a mutable value from the grid, if the provided position is within the grid boundaries.
-    pub fn get_mut<U: GridIndex + Clone>(&mut self, pos: U) -> Option<&mut T> {
+    /// Returns None if the position is outside the grid boundaries.
+    #[must_use]
+    pub fn get_mut<U: GridIndex>(&mut self, pos: U) -> Option<&mut T> {
         let offset = self.offset(pos)?;
         Some(&mut self.cells[offset])
     }
 
-    /// Iterates over the coordinates of the grid, in row-major order.
+    /// Retrieves a mutable value from the grid, wrapping around the edges if necessary.
+    /// Panics if the position is not representable by an isize.
+    #[must_use]
+    pub fn get_wrapped_mut<U: GridIndex>(&mut self, pos: U) -> &mut T {
+        let wrapped = self.wrap(pos);
+        let offset = self.offset(wrapped).unwrap();
+        &mut self.cells[offset]
+    }
+
+    /// Iterates over the coordinates of the grid, in row-major order (i.e. entire rows are iterated consecutively).
+    /// Yields each coordinate as a `Coordinate` struct.
     pub fn iter_coordinates(&self) -> impl Iterator<Item = Coordinate> + '_ {
         self.cells.iter().enumerate().map(move |(i, _)| {
             let x = i % self.width;
@@ -191,7 +248,8 @@ impl<T> Grid<T> {
         })
     }
 
-    /// Iterates over the coordinates and values of the grid, in row-major order.
+    /// Iterates over the coordinates and values of the grid, in row-major order (i.e. entire rows are iterated consecutively).
+    /// Yields each coordinate along with a reference to the corresponding cell value.
     pub fn iter_pairs(&self) -> impl Iterator<Item = (Coordinate, &T)> + '_ {
         self.cells.iter().enumerate().map(move |(i, cell)| {
             let x = i % self.width;
@@ -200,6 +258,19 @@ impl<T> Grid<T> {
         })
     }
 
+    /// Iterates over the coordinates and mutable values of the grid, in row-major order (i.e. entire rows are iterated consecutively).
+    /// Yields each coordinate along with a mutable reference to the corresponding cell value.
+    pub fn iter_pairs_mut(&mut self) -> impl Iterator<Item = (Coordinate, &mut T)> + '_ {
+        self.cells.iter_mut().enumerate().map(|(i, cell)| {
+            let x = i % self.width;
+            let y = i / self.width;
+            (Coordinate(x as isize, y as isize), cell)
+        })
+    }
+
+    /// Checks if the provided position is within the grid boundaries.
+    /// Returns false if the position is not representable by an isize or is outside the grid boundaries.
+    #[must_use]
     pub fn contains<U: GridIndex>(&self, pos: U) -> bool {
         if !pos.is_representable_by_isize() {
             return false;
@@ -218,10 +289,20 @@ impl<T> Grid<T> {
     }
 }
 
-// Indexing into the grid. This requires the grid position to be valid
+impl<T> IntoIterator for Grid<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<Self::Item>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.cells.into_iter()
+    }
+}
+
+/// Indexing into the grid.
+/// Panics if the position is not contained within the grid.
 impl<T, U> Index<U> for Grid<T>
 where
-    U: GridIndex + Clone,
+    U: GridIndex,
 {
     type Output = T;
 
@@ -233,32 +314,14 @@ where
 // Mutable indexing into the grid. This requires the grid position to be valid
 impl<T, U> IndexMut<U> for Grid<T>
 where
-    U: GridIndex + Clone,
+    U: GridIndex,
 {
     fn index_mut(&mut self, position: U) -> &mut Self::Output {
         self.get_mut(position).expect("Index outside grid")
     }
 }
 
-impl<T> Grid<T>
-where
-    T: Clone,
-{
-    // Returns a new grid with the same dimensions as self, with the rows and columns swapped.
-    pub fn transpose(&self) -> Self {
-        let mut cells = Vec::<T>::with_capacity(self.cells.len());
-        for x in 0..self.width() {
-            for y in 0..self.height() {
-                cells.push(self.cells[y * self.width + x].clone());
-            }
-        }
-        Self {
-            width: self.height(),
-            height: self.width(),
-            cells,
-        }
-    }
-}
+impl<T> Grid<T> {}
 
 impl<T> TryFrom<Vec<Vec<T>>> for Grid<T> {
     type Error = GridError;
@@ -492,6 +555,17 @@ mod tests {
     }
 
     #[test]
+    fn test_map_nonclone() {
+        let grid = Grid::try_from(vec![vec![NonClone('a')]]).unwrap();
+
+        let mapped = grid.map(|cell| NonClone((cell.0 as u8 + 1) as char));
+
+        assert_eq!(mapped.width(), 1);
+        assert_eq!(mapped.height(), 1);
+        assert_eq!(mapped[(0, 0)].0, 'b');
+    }
+
+    #[test]
     fn test_transpose() {
         let grid = Grid::try_from(vec![vec!['a', 'b', 'c'], vec!['d', 'e', 'f']]).unwrap();
 
@@ -519,6 +593,21 @@ mod tests {
         assert_eq!(transposed.width(), 0);
         assert_eq!(transposed.height(), 1);
     }
+
+    struct NonClone(char);
+
+    #[test]
+    fn test_transpose_nonclone() {
+        let grid = Grid::try_from(vec![vec![NonClone('a'), NonClone('b')]]).unwrap();
+        let transposed = grid.transpose();
+
+        assert_eq!(transposed.width(), 1);
+        assert_eq!(transposed.height(), 2);
+
+        assert_eq!(transposed[(0, 0)].0, 'a');
+        assert_eq!(transposed[(0, 1)].0, 'b');
+    }
+
     #[test]
     fn test_test_zip_with_mut() {
         let grid1 = Grid::<u8>::new_from_iter(3, 2, 1..=6);

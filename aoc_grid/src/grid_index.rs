@@ -1,9 +1,23 @@
 use crate::Coordinate;
 
-// A trait for types that can be used as indices in a grid.
+/// A trait for types that can be used as indices in a grid.
+/// This trait is used to abstract over different types that can represent grid coordinates, such as tuples or the Coordinate struct.
+/// Uses x&y to represent column&row
+/// Coordinated are signed and unbounded with respect to the grid dimensions. This is useful to allow
+/// movement outside the grid, wrapping within the grid, or relative positioning.
 pub trait GridIndex {
+    /// Returns the x-coordinate of the index as an isize.
+    /// Negative values are allowed and represent coordinates to the left of the origin.
+    #[must_use]
     fn x(&self) -> isize;
+
+    /// Returns the y-coordinate of the index as an isize.
+    /// Negative values are allowed and represent coordinates above the origin.
+    #[must_use]
     fn y(&self) -> isize;
+
+    /// Returns true if the index can be represented by an isize.
+    #[must_use]
     fn is_representable_by_isize(&self) -> bool;
 }
 
