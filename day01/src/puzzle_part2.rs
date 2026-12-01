@@ -1,6 +1,5 @@
-use std::collections::HashMap;
-
 use crate::puzzle::PuzzleInput;
+use crate::puzzle_part1::get_frequencies;
 
 pub trait Part2 {
     fn part2(&self) -> String;
@@ -8,18 +7,18 @@ pub trait Part2 {
 
 impl Part2 for PuzzleInput {
     fn part2(&self) -> String {
-        let mut frequencies = HashMap::new();
+        let frequencies = get_frequencies(&self.numbers);
 
-        for number in self.numbers.iter() {
-            *frequencies.entry(number).or_insert(0) += 1;
+        if frequencies.len() < 3 {
+            return "incomplete".to_string();
+        }
+        if frequencies[2].1 == frequencies.get(3).map(|(_, count)| *count).unwrap_or(0) {
+            return "ambiguous".to_string();
         }
 
-        // Find 3 most common numbers
-        let mut freq_vec: Vec<_> = frequencies.iter().collect();
-        freq_vec.sort_by(|a, b| a.1.cmp(b.1));
-        let top_3: i32 = freq_vec.iter().take(3).map(|(n, _)| **n).product();
+        let bottom_3: i32 = frequencies.iter().take(3).map(|(n, _)| *n).product();
 
-        top_3.to_string()
+        bottom_3.to_string()
     }
 }
 
@@ -37,10 +36,9 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires input.txt, which is not committed"]
     fn test_solve_final_input() {
-        let input = crate::puzzle::read_input().unwrap();
-        let input = PuzzleInput::try_from(input.as_str()).unwrap();
-        assert_eq!(input.part2(), "UNSOLVED");
+        let input = crate::puzzle::read_input("input.txt").expect("Need input.txt");
+        let input = PuzzleInput::try_from(input.as_str()).expect("Failed to parse input");
+        assert_eq!(input.part2(), "151461720");
     }
 }

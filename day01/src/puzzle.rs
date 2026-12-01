@@ -17,6 +17,6 @@ impl PuzzleInput {
 /// The input is read at run time, and not embedded with `include_str!`, so this
 /// crate compiles and its example-based tests run before the unpublished puzzle
 /// input exists.
-pub fn read_input() -> Result<String, std::io::Error> {
-    std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("input.txt"))
+pub fn read_input(file_name: &str) -> Result<String, std::io::Error> {
+    std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file_name))
 }

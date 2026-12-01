@@ -8,7 +8,7 @@ pub mod puzzle_part2;
 
 fn main() {
     // The input is read at run time. A missing file is a user error, not a crash.
-    let puzzle_input = match puzzle::read_input() {
+    let puzzle_input = match puzzle::read_input("input.txt") {
         Ok(input) => input,
         Err(err) => {
             eprintln!("Cannot read input.txt: {err}");

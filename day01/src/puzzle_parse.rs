@@ -23,8 +23,11 @@ impl TryFrom<&str> for PuzzleInput {
 
     fn try_from(s: &str) -> Result<Self, Self::Error> {
         match parse_puzzle(s).finish() {
-            Ok((_remaining, puzzle_input)) => {
+            Ok((remaining, puzzle_input)) => {
                 puzzle_input.validate_assumptions()?;
+                if !remaining.is_empty() {
+                    return Err(format!("Unexpected remaining input: {}", remaining));
+                }
                 Ok(puzzle_input)
             }
             Err(Error { input, code }) => Err(format!(
@@ -51,6 +54,7 @@ mod tests {
 
     #[rstest]
     #[case::not_valid("Not valid input")]
+    #[case::invalid_line("1\nbar\n2")]
     #[case::empty("")]
     /// Verifies that invalid input is rejected.
     fn test_puzzle_input_from_str_bad(#[case] input: &str) {
