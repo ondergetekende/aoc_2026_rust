@@ -73,19 +73,28 @@ impl Direction {
     }
 }
 
-impl From<isize> for Direction {
-    /// Converts a direction index to a direction, wrapping out-of-range values.
-    fn from(value: isize) -> Self {
-        Self::CARDINAL_8[value.rem_euclid(8) as usize]
-    }
+macro_rules! implement_conversion {
+    ( $t:ty ) => {
+        impl From<$t> for Direction {
+            /// Converts a direction index to a direction, wrapping out-of-range values.
+            fn from(value: $t) -> Self {
+                Self::CARDINAL_8[value.rem_euclid(8) as usize]
+            }
+        }
+    };
 }
-
-impl From<usize> for Direction {
-    /// Converts a direction index to a direction, wrapping out-of-range values.
-    fn from(value: usize) -> Self {
-        Self::CARDINAL_8[value % 8]
-    }
-}
+implement_conversion!(isize);
+implement_conversion!(i8);
+implement_conversion!(i16);
+implement_conversion!(i32);
+implement_conversion!(i64);
+implement_conversion!(i128);
+implement_conversion!(usize);
+implement_conversion!(u8);
+implement_conversion!(u16);
+implement_conversion!(u32);
+implement_conversion!(u64);
+implement_conversion!(u128);
 
 impl From<Direction> for Coordinate {
     fn from(dir: Direction) -> Self {
@@ -96,68 +105,67 @@ impl From<Direction> for Coordinate {
 impl From<&Direction> for Coordinate {
     fn from(dir: &Direction) -> Self {
         match dir {
-            Direction::Up => Coordinate(0, -1),
-            Direction::Down => Coordinate(0, 1),
-            Direction::Left => Coordinate(-1, 0),
-            Direction::Right => Coordinate(1, 0),
+            Direction::Up => Coordinate::new(0, -1),
+            Direction::Down => Coordinate::new(0, 1),
+            Direction::Left => Coordinate::new(-1, 0),
+            Direction::Right => Coordinate::new(1, 0),
 
-            Direction::UpRight => Coordinate(1, -1),
-            Direction::UpLeft => Coordinate(-1, -1),
-            Direction::DownRight => Coordinate(1, 1),
-            Direction::DownLeft => Coordinate(-1, 1),
+            Direction::UpRight => Coordinate::new(1, -1),
+            Direction::UpLeft => Coordinate::new(-1, -1),
+            Direction::DownRight => Coordinate::new(1, 1),
+            Direction::DownLeft => Coordinate::new(-1, 1),
         }
     }
 }
 
-impl Add<&Direction> for Coordinate {
+impl Add<Direction> for Coordinate {
     type Output = Coordinate;
 
-    fn add(self, rhs: &Direction) -> Self::Output {
-        let rhs: Coordinate = rhs.into();
-        Coordinate(self.0 + rhs.0, self.1 + rhs.1)
+    fn add(self, rhs: Direction) -> Self::Output {
+        let rhs: Coordinate = (&rhs).into();
+        Coordinate::new(self.x + rhs.x, self.y + rhs.y)
     }
 }
-
-impl Add<&Coordinate> for Direction {
+impl Add<Coordinate> for Direction {
     type Output = Coordinate;
 
-    fn add(self, rhs: &Coordinate) -> Self::Output {
+    fn add(self, rhs: Coordinate) -> Self::Output {
         let lhs: Coordinate = (&self).into();
-        Coordinate(lhs.0 + rhs.0, lhs.1 + rhs.1)
+        Coordinate::new(lhs.x + rhs.x, lhs.y + rhs.y)
     }
 }
 
-impl AddAssign<&Direction> for Coordinate {
-    fn add_assign(&mut self, rhs: &Direction) {
-        let rhs: Coordinate = rhs.into();
-        self.0 += rhs.0;
-        self.1 += rhs.1;
+impl AddAssign<Direction> for Coordinate {
+    fn add_assign(&mut self, rhs: Direction) {
+        let rhs: Coordinate = (&rhs).into();
+        self.x += rhs.x;
+        self.y += rhs.y;
     }
 }
 
-impl Sub<&Coordinate> for Direction {
+impl Sub<Coordinate> for Direction {
     type Output = Coordinate;
 
-    fn sub(self, rhs: &Coordinate) -> Self::Output {
+    fn sub(self, rhs: Coordinate) -> Self::Output {
         let lhs: Coordinate = (&self).into();
-        Coordinate(lhs.0 - rhs.0, lhs.1 - rhs.1)
+        Coordinate::new(lhs.x - rhs.x, lhs.y - rhs.y)
     }
 }
 
-impl Sub<&Direction> for Coordinate {
+impl Sub<Direction> for Coordinate {
     type Output = Coordinate;
 
-    fn sub(self, rhs: &Direction) -> Self::Output {
-        let rhs: Coordinate = (rhs).into();
-        Coordinate(self.0 - rhs.0, self.1 - rhs.1)
+    fn sub(self, rhs: Direction) -> Self::Output {
+        let rhs: Coordinate = (&rhs).into();
+        Coordinate::new(self.x - rhs.x, self.y - rhs.y)
     }
 }
 
-impl SubAssign<&Direction> for Coordinate {
-    fn sub_assign(&mut self, rhs: &Direction) {
-        let rhs: Coordinate = (rhs).into();
-        self.0 -= rhs.0;
-        self.1 -= rhs.1;
+impl SubAssign<Direction> for Coordinate {
+    fn sub_assign(&mut self, rhs: Direction) {
+        let rhs: Coordinate = (&rhs).into();
+        self.x -= rhs.x;
+        self.y -= rhs.y;
     }
 }
 
@@ -169,20 +177,12 @@ impl Neg for Direction {
     }
 }
 
-impl Mul<isize> for &Direction {
+impl Mul<isize> for Direction {
     type Output = Coordinate;
 
     fn mul(self, rhs: isize) -> Self::Output {
         let lhs: Coordinate = (self).into();
-        Coordinate::new(lhs.0 * rhs, lhs.1 * rhs)
-    }
-}
-impl Mul<usize> for &Direction {
-    type Output = Coordinate;
-
-    fn mul(self, rhs: usize) -> Self::Output {
-        let lhs: Coordinate = (self).into();
-        Coordinate::new(lhs.0 * rhs as isize, lhs.1 * rhs as isize)
+        Coordinate::new(lhs.x * rhs, lhs.y * rhs)
     }
 }
 
@@ -202,21 +202,50 @@ impl From<Direction> for char {
     }
 }
 
+impl TryFrom<char> for Direction {
+    type Error = ();
+
+    fn try_from(value: char) -> Result<Self, Self::Error> {
+        match value {
+            '🡑' => Ok(Direction::Up),
+            '🡓' => Ok(Direction::Down),
+            '🡐' => Ok(Direction::Left),
+            '🡒' => Ok(Direction::Right),
+            '↗' => Ok(Direction::UpRight),
+            '↖' => Ok(Direction::UpLeft),
+            '↘' => Ok(Direction::DownRight),
+            '↙' => Ok(Direction::DownLeft),
+
+            'v' => Ok(Direction::Down),
+            '^' => Ok(Direction::Up),
+            '<' => Ok(Direction::Left),
+            '>' => Ok(Direction::Right),
+            _ => Err(()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn test_direction_cast() {
-        assert_eq!(Coordinate(0, -1), Coordinate::from(Direction::Up));
-        assert_eq!(Coordinate(0, 1), Coordinate::from(Direction::Down));
-        assert_eq!(Coordinate(-1, 0), Coordinate::from(Direction::Left));
-        assert_eq!(Coordinate(1, 0), Coordinate::from(Direction::Right));
+        assert_eq!(Coordinate::new(0, -1), Coordinate::from(Direction::Up));
+        assert_eq!(Coordinate::new(0, 1), Coordinate::from(Direction::Down));
+        assert_eq!(Coordinate::new(-1, 0), Coordinate::from(Direction::Left));
+        assert_eq!(Coordinate::new(1, 0), Coordinate::from(Direction::Right));
 
-        assert_eq!(Coordinate(1, -1), Coordinate::from(Direction::UpRight));
-        assert_eq!(Coordinate(-1, -1), Coordinate::from(Direction::UpLeft));
-        assert_eq!(Coordinate(1, 1), Coordinate::from(Direction::DownRight));
-        assert_eq!(Coordinate(-1, 1), Coordinate::from(Direction::DownLeft));
+        assert_eq!(Coordinate::new(1, -1), Coordinate::from(Direction::UpRight));
+        assert_eq!(Coordinate::new(-1, -1), Coordinate::from(Direction::UpLeft));
+        assert_eq!(
+            Coordinate::new(1, 1),
+            Coordinate::from(Direction::DownRight)
+        );
+        assert_eq!(
+            Coordinate::new(-1, 1),
+            Coordinate::from(Direction::DownLeft)
+        );
     }
 
     /// The rotation helpers index CARDINAL_8 by discriminant, so declaration order must match it.
@@ -257,6 +286,29 @@ mod tests {
 
     #[test]
     fn test_math() {
-        assert_eq!(Direction::Up + &Coordinate(1, 2), Coordinate(1, 1));
+        assert_eq!(Coordinate::new(1, 2) + Direction::Up, Coordinate::new(1, 1));
+        assert_eq!(Direction::Up + Coordinate::new(1, 2), Coordinate::new(1, 1));
+        let mut coord = Coordinate::new(1, 2);
+        coord += Direction::Up;
+        assert_eq!(coord, Coordinate::new(1, 1));
+    }
+
+    #[test]
+    fn test_conversion() {
+        assert_eq!(Coordinate::from(Direction::Up), Coordinate::new(0, -1));
+        assert_eq!(Coordinate::from(Direction::Down), Coordinate::new(0, 1));
+        assert_eq!(Coordinate::from(Direction::Left), Coordinate::new(-1, 0));
+        assert_eq!(Coordinate::from(Direction::Right), Coordinate::new(1, 0));
+
+        assert_eq!(Coordinate::from(Direction::UpRight), Coordinate::new(1, -1));
+        assert_eq!(Coordinate::from(Direction::UpLeft), Coordinate::new(-1, -1));
+        assert_eq!(
+            Coordinate::from(Direction::DownRight),
+            Coordinate::new(1, 1)
+        );
+        assert_eq!(
+            Coordinate::from(Direction::DownLeft),
+            Coordinate::new(-1, 1)
+        );
     }
 }

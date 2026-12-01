@@ -42,11 +42,11 @@ pub enum GridError {
 #[derive(Clone, PartialEq, Hash, Eq)]
 pub struct Grid<T> {
     /// The width of the grid (i.e. the number of columns).
-    width: usize,
+    pub(crate) width: usize,
     /// The height of the grid (i.e. the number of rows).
-    height: usize,
+    pub(crate) height: usize,
     /// The cells of the grid, stored in row-major order (i.e. entire rows are stored consecutively).
-    cells: Vec<T>,
+    pub(crate) cells: Vec<T>,
 }
 
 impl<T> Grid<T> {
@@ -205,16 +205,6 @@ impl<T> Grid<T> {
         }
     }
 
-    /// Iterates over the cells of the grid.
-    pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.cells.iter()
-    }
-
-    /// Iterates over the mutable cells of the grid.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
-        self.cells.iter_mut()
-    }
-
     /// Combines two grids into a newly allocated grid, through a provided function, cell by cell.
     /// Supplied function is only invoked when the dimensions match.
     /// Returns an error if the dimensions of the two grids do not match.
@@ -271,40 +261,10 @@ impl<T> Grid<T> {
         &mut self.cells[offset]
     }
 
-    /// Iterates over the coordinates of the grid, in row-major order (i.e. entire rows are iterated consecutively).
-    /// Yields each coordinate as a `Coordinate` struct.
-    pub fn iter_coordinates(&self) -> impl Iterator<Item = Coordinate> + '_ {
-        self.cells.iter().enumerate().map(move |(i, _)| {
-            let x = i % self.width;
-            let y = i / self.width;
-            Coordinate(x as isize, y as isize)
-        })
-    }
-
-    /// Iterates over the coordinates and values of the grid, in row-major order (i.e. entire rows are iterated consecutively).
-    /// Yields each coordinate along with a reference to the corresponding cell value.
-    pub fn iter_pairs(&self) -> impl Iterator<Item = (Coordinate, &T)> + '_ {
-        self.cells.iter().enumerate().map(move |(i, cell)| {
-            let x = i % self.width;
-            let y = i / self.width;
-            (Coordinate(x as isize, y as isize), cell)
-        })
-    }
-
-    /// Iterates over the coordinates and mutable values of the grid, in row-major order (i.e. entire rows are iterated consecutively).
-    /// Yields each coordinate along with a mutable reference to the corresponding cell value.
-    pub fn iter_pairs_mut(&mut self) -> impl Iterator<Item = (Coordinate, &mut T)> + '_ {
-        self.cells.iter_mut().enumerate().map(|(i, cell)| {
-            let x = i % self.width;
-            let y = i / self.width;
-            (Coordinate(x as isize, y as isize), cell)
-        })
-    }
-
     /// Checks if the provided position is within the grid boundaries.
     /// Returns false if the position is not representable by an isize or is outside the grid boundaries.
     #[must_use]
-    pub fn contains<U: GridIndex>(&self, pos: U) -> bool {
+    pub fn in_bounds<U: GridIndex>(&self, pos: U) -> bool {
         if !pos.is_representable_by_isize() {
             return false;
         }
@@ -322,14 +282,92 @@ impl<T> Grid<T> {
     }
 }
 
-impl<T> IntoIterator for Grid<T> {
-    type Item = T;
-    type IntoIter = std::vec::IntoIter<Self::Item>;
+// ================================
+// Row-major iterators without coordinates
 
-    fn into_iter(self) -> Self::IntoIter {
-        self.cells.into_iter()
+impl<T> Grid<T> {
+    /// Iterates over the cells of the grid.
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.cells.iter()
+    }
+
+    /// Iterates over the mutable cells of the grid.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.cells.iter_mut()
     }
 }
+
+// ================================
+// Row-major iterators with coordinates
+
+impl<T> Grid<T> {
+    /// Returns an iterator over the grid with coordinates.
+    pub fn iter_with_coordinates(&self) -> CoordinateIter<'_, T> {
+        CoordinateIter {
+            grid: self,
+            index: 0,
+        }
+    }
+
+    /// Returns a mutable iterator over the grid with coordinates.
+    pub fn iter_with_coordinates_mut(&mut self) -> CoordinateIterMut<'_, T> {
+        CoordinateIterMut {
+            width: self.width,
+            cells: self.cells.iter_mut().enumerate(),
+        }
+    }
+}
+
+pub struct CoordinateIter<'a, T> {
+    grid: &'a Grid<T>,
+    index: usize,
+}
+
+impl<'a, T> Iterator for CoordinateIter<'a, T> {
+    type Item = (Coordinate, &'a T);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.index >= self.grid.cells.len() {
+            return None;
+        }
+        let x = self.index % self.grid.width;
+        let y = self.index / self.grid.width;
+        let coord = Coordinate::new(x as isize, y as isize);
+        let cell = &self.grid.cells[self.index];
+        self.index += 1;
+        Some((coord, cell))
+    }
+}
+
+impl<'a, T> ExactSizeIterator for CoordinateIter<'a, T> {
+    fn len(&self) -> usize {
+        self.grid.cells.len() - self.index
+    }
+}
+
+pub struct CoordinateIterMut<'a, T> {
+    width: usize,
+    cells: std::iter::Enumerate<std::slice::IterMut<'a, T>>,
+}
+
+impl<'a, T> Iterator for CoordinateIterMut<'a, T> {
+    type Item = (Coordinate, &'a mut T);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (i, cell) = self.cells.next()?;
+        let coord = Coordinate::new((i % self.width) as isize, (i / self.width) as isize);
+        Some((coord, cell))
+    }
+}
+
+impl<'a, T> ExactSizeIterator for CoordinateIterMut<'a, T> {
+    fn len(&self) -> usize {
+        self.cells.len()
+    }
+}
+
+// ================================
+// Grid indexing and mutable indexing implementations.
 
 /// Indexing into the grid.
 /// Panics if the position is not contained within the grid.
@@ -607,28 +645,28 @@ mod tests {
             vec!['g', 'h', 'i'],
         ])
         .unwrap();
-        assert!(grid.contains((0, 0)));
-        assert!(!grid.contains((-1, 0)));
-        assert!(!grid.contains((3, 0)));
-        assert!(!grid.contains((0, -1)));
-        assert!(!grid.contains((0, 3)));
+        assert!(grid.in_bounds((0, 0)));
+        assert!(!grid.in_bounds((-1, 0)));
+        assert!(!grid.in_bounds((3, 0)));
+        assert!(!grid.in_bounds((0, -1)));
+        assert!(!grid.in_bounds((0, 3)));
     }
 
     #[test]
     fn test_iter_pairs() {
         let grid = Grid::try_from(vec![vec!['a', 'b'], vec!['c', 'd']]).unwrap();
         let collected: Vec<(Coordinate, char)> = grid
-            .iter_pairs()
+            .iter_with_coordinates()
             .map(|(coord, cell)| (coord, *cell))
             .collect();
 
         assert_eq!(
             collected,
             vec![
-                (Coordinate(0, 0), 'a'),
-                (Coordinate(1, 0), 'b'),
-                (Coordinate(0, 1), 'c'),
-                (Coordinate(1, 1), 'd'),
+                (Coordinate::new(0, 0), 'a'),
+                (Coordinate::new(1, 0), 'b'),
+                (Coordinate::new(0, 1), 'c'),
+                (Coordinate::new(1, 1), 'd'),
             ]
         );
     }

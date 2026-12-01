@@ -21,7 +21,6 @@ pub trait GridIndex {
     fn is_representable_by_isize(&self) -> bool;
 }
 
-#[macro_export]
 macro_rules! implement_conversion {
     ( $t:ty ) => {
         impl GridIndex for ($t, $t) {
@@ -68,11 +67,11 @@ implement_conversion!(u128);
 
 impl GridIndex for Coordinate {
     fn x(&self) -> isize {
-        self.0
+        self.x
     }
 
     fn y(&self) -> isize {
-        self.1
+        self.y
     }
 
     fn is_representable_by_isize(&self) -> bool {
@@ -82,11 +81,11 @@ impl GridIndex for Coordinate {
 
 impl GridIndex for &Coordinate {
     fn x(&self) -> isize {
-        self.0
+        self.x
     }
 
     fn y(&self) -> isize {
-        self.1
+        self.y
     }
 
     fn is_representable_by_isize(&self) -> bool {
