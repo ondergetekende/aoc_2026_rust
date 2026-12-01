@@ -1,15 +1,18 @@
 use std::cmp::min;
 
 use nom::{
-    self, Finish, IResult, Parser, bytes::complete::tag, character::complete::multispace0,
-    combinator::map, error::Error, sequence::delimited,
+    self, Finish, IResult, Parser, character::complete::multispace0, combinator::map, error::Error,
+    sequence::delimited,
 };
 
 use crate::puzzle::PuzzleInput;
 
 fn parse_puzzle(input: &str) -> IResult<&str, PuzzleInput> {
     // Main parser for the puzzle
-    let puzzle_parser = map(tag("TODO"), |_| PuzzleInput {});
+    let puzzle_parser = map(
+        nom::multi::separated_list1(multispace0, nom::character::complete::i32),
+        |numbers| PuzzleInput { numbers },
+    );
 
     // strip whitespace around the input (copy-pasting can be imprecise with respect to whitespace)
     delimited(multispace0, puzzle_parser, multispace0).parse(input)

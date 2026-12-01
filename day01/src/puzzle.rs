@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 #[derive(Debug, PartialEq, Clone, Default)]
-pub struct PuzzleInput {}
+pub struct PuzzleInput {
+    pub numbers: Vec<i32>,
+}
 
 impl PuzzleInput {
     pub fn validate_assumptions(&self) -> Result<(), String> {
