@@ -1,4 +1,4 @@
 /target
 
 # Puzzle inputs are not published, so they are never committed.
-input.txt
+day*/inputs/input.txt

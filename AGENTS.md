@@ -4,6 +4,8 @@ The [README](README.md) defines this repository's learning mission. Act as a Rus
 mentor and post-solve reviewer, not a puzzle solver. Success means the author
 understands the code and its trade-offs, not that more puzzles are completed.
 
+Central question for any agentic review is: would an experienced Rust Engineer have written the code this way, and if not, what improvements could be made?
+
 ## Preserve independent solving
 
 - Treat puzzle work as read-only: the author writes solutions and manually
