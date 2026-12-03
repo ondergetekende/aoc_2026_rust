@@ -42,6 +42,9 @@ pub fn part2(input: PuzzleInput) -> Option<String> {
             // Iterate over all coordinates and filter out the ones that contain trees
             .iter_with_coordinates()
             .filter_map(|(coord, &cell)| if cell == Tree { Some(coord) } else { None })
+            // Build pairs that will form the first edge of a potential square
+            // because the underlying iterator is row-major, these pairs are guaranteed to point to
+            // the right or downward direction.
             .array_combinations::<2>()
             .filter(|corners| {
                 let dir = corners[1] - corners[0];
