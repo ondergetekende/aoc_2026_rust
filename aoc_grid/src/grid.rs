@@ -159,6 +159,10 @@ impl<T> Grid<T> {
         self.width
     }
 
+    pub const fn is_empty(&self) -> bool {
+        self.width == 0 || self.height == 0
+    }
+
     /// Wraps a coordinate to be inside the grid boundaries.
     /// This simulates a toroidal grid, where coordinates wrap around at the edges.
     /// This requires a coordinate representable by an isize, panics otherwise.
@@ -363,6 +367,124 @@ impl<'a, T> Iterator for CoordinateIterMut<'a, T> {
 impl<'a, T> ExactSizeIterator for CoordinateIterMut<'a, T> {
     fn len(&self) -> usize {
         self.cells.len()
+    }
+}
+
+// ================================
+// Row- and Column-level accessors
+
+impl<'a, T> Grid<T> {
+    pub fn row(&'a self, row: usize) -> GridView<'a, T> {
+        GridView {
+            cells: &self.cells[row * self.width..(row + 1) * self.width],
+            stride: 1,
+        }
+    }
+
+    pub fn column(&'a self, col: usize) -> GridView<'a, T> {
+        GridView {
+            cells: &self.cells[col..=self.width * (self.height - 1) + col],
+            stride: self.width,
+        }
+    }
+}
+
+pub struct GridView<'a, T> {
+    cells: &'a [T],
+    stride: usize,
+}
+
+pub struct GridViewIterator<'a, T> {
+    cells: &'a [T],
+    stride: usize,
+
+    index: usize,
+    index_rev: usize,
+}
+
+impl<'a, T> GridView<'a, T> {
+    pub fn get(&self, index: usize) -> Option<&T> {
+        // Out of bounds check.
+        if index >= self.cells.len().div_ceil(self.stride) {
+            return None;
+        }
+        Some(&self.cells[index * self.stride])
+    }
+    pub fn iter(&'a self) -> GridViewIterator<'a, T> {
+        GridViewIterator {
+            cells: self.cells,
+            stride: self.stride,
+
+            index: 0,
+            index_rev: self.len(),
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.cells.len().div_ceil(self.stride)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+impl<'a, T> IntoIterator for GridView<'a, T> {
+    type Item = &'a T;
+    type IntoIter = GridViewIterator<'a, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        GridViewIterator {
+            cells: self.cells,
+            stride: self.stride,
+
+            index: 0,
+            index_rev: self.len(),
+        }
+    }
+}
+
+impl<T> Index<usize> for GridView<'_, T> {
+    type Output = T;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        assert!(
+            index < self.cells.len().div_ceil(self.stride),
+            "Index out of bounds"
+        );
+        &self.cells[index * self.stride]
+    }
+}
+
+impl<'a, T> Iterator for GridViewIterator<'a, T> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let idx = self.index;
+        if idx >= self.index_rev {
+            return None;
+        }
+
+        if idx * self.stride >= self.cells.len() {
+            return None;
+        }
+        self.index += 1;
+        Some(&self.cells[idx * self.stride])
+    }
+}
+
+impl<'a, T> DoubleEndedIterator for GridViewIterator<'a, T> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.index >= self.index_rev {
+            return None;
+        }
+        self.index_rev -= 1;
+
+        Some(&self.cells[self.index_rev * self.stride])
+    }
+}
+
+impl<'a, T> ExactSizeIterator for GridViewIterator<'a, T> {
+    fn len(&self) -> usize {
+        self.index_rev - self.index
     }
 }
 
@@ -762,5 +884,51 @@ mod tests {
                 height2: 3
             })
         );
+    }
+
+    #[test]
+    fn test_row_iterator() {
+        let grid = Grid::try_from(vec![
+            vec!['a', 'b', 'c'],
+            vec!['d', 'e', 'f'],
+            vec!['g', 'h', 'i'],
+        ])
+        .unwrap();
+
+        let row_view = grid.row(1);
+        assert_eq!(row_view[0], 'd');
+        assert_eq!(row_view.len(), 3);
+        assert_eq!(row_view.get(0), Some(&'d'));
+        assert_eq!(row_view.get(3), None);
+
+        let mut row_iter = row_view.iter();
+        assert_eq!(row_iter.next(), Some(&'d'));
+        assert_eq!(row_iter.next_back(), Some(&'f'));
+        assert_eq!(row_iter.next(), Some(&'e'));
+        assert_eq!(row_iter.next(), None);
+        assert_eq!(row_iter.next_back(), None);
+    }
+
+    #[test]
+    fn test_column_iterator() {
+        let grid = Grid::try_from(vec![
+            vec!['a', 'b', 'c'],
+            vec!['d', 'e', 'f'],
+            vec!['g', 'h', 'i'],
+        ])
+        .unwrap();
+
+        let column_view = grid.column(1);
+        assert_eq!(column_view[0], 'b');
+        assert_eq!(column_view.len(), 3);
+        assert_eq!(column_view.get(0), Some(&'b'));
+        assert_eq!(column_view.get(3), None);
+
+        let mut column_iter = column_view.iter();
+        assert_eq!(column_iter.next(), Some(&'b'));
+        assert_eq!(column_iter.next_back(), Some(&'h'));
+        assert_eq!(column_iter.next(), Some(&'e'));
+        assert_eq!(column_iter.next(), None);
+        assert_eq!(column_iter.next_back(), None);
     }
 }
