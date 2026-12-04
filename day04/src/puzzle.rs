@@ -46,8 +46,17 @@ pub struct PuzzleInput {
 
 impl PuzzleInput {
     fn validate_assumptions(&self) -> Result<(), String> {
-        if !self.codes.iter().any(|row| !row.is_empty()) {
-            return Err("No codes".into());
+        if self.codes.is_empty() {
+            return Err("No rows".into());
+        }
+
+        if let Some((bad_idx, _)) = self
+            .codes
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.is_empty())
+        {
+            return Err(format!("Empty row: #{}", bad_idx));
         }
         // Add validation here
         Ok(())
@@ -60,13 +69,17 @@ impl FromStr for PuzzleInput {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let result = PuzzleInput {
             codes: text
+                .trim()
                 .lines()
                 .map(|line| {
                     line.chars()
-                        .map(|char| Color::try_from(char).ok())
-                        .collect::<Vec<Option<Color>>>()
+                        .map(|char| match char {
+                            '?' => Ok(None),
+                            _ => Color::try_from(char).map(Some),
+                        })
+                        .collect::<Result<Vec<Option<Color>>, String>>()
                 })
-                .collect::<Vec<Vec<Option<Color>>>>(),
+                .collect::<Result<Vec<Vec<Option<Color>>>, String>>()?,
         };
         result.validate_assumptions()?;
         Ok(result)
@@ -89,6 +102,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::empty("Bad Input!")]
     #[case::empty("")]
     /// Verifies that invalid input is rejected.
     fn test_puzzle_input_from_str_bad(#[case] input: &str) {

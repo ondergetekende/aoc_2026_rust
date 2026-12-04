@@ -2,25 +2,22 @@ use crate::puzzle::Color;
 use crate::puzzle::PuzzleInput;
 
 fn is_repeatable(input: &[Option<Color>], len: usize) -> bool {
+    // Check assumptions for repeat length and input
+    debug_assert!(len > 0);
+    debug_assert!(!input.is_empty());
+
     // Seed the comparisson buffer, the first repetition will always match anyway.
     let mut found_colors = input[..len].to_vec();
 
     // For each color after the initial buffer, attempt to check if it matches the buffer
-    input.iter().enumerate().skip(len).all(|(i, &color)| {
-        if let Some(color) = color {
-            if found_colors[i % len].is_none() {
-                // Color seen, but buffer is still a wildcard
-                found_colors[i % len] = Some(color);
-                true
-            } else {
-                // Buffer has a color, check match
-                found_colors[i % len] == Some(color)
-            }
-        } else {
-            // Wildcard, always matches
-            true
-        }
-    })
+    input
+        .iter()
+        .enumerate()
+        .skip(len)
+        .all(|(i, &color)| match color {
+            None => true,
+            Some(color) => found_colors[i % len].get_or_insert(color) == &color,
+        })
 }
 
 pub fn part1(input: PuzzleInput) -> Option<String> {
@@ -30,6 +27,9 @@ pub fn part1(input: PuzzleInput) -> Option<String> {
             .iter()
             // Find the lowest repeatable length
             .map(|row| {
+                if row.is_empty() {
+                    return 0;
+                }
                 // test all repeat length, except full row, as we can use the fallback for that.
                 (1..=row.len() - 1)
                     // find the first repeatable length
@@ -67,12 +67,13 @@ mod tests {
 
     #[rstest]
     #[case::example_input(include_str!("../inputs/example_part1.txt"), "16")]
-    #[case::example_a("rgbrgbrgbr", "3")]
-    #[case::example_b("?rv", "2")]
-    #[case::example_c("o??v???y", "5")]
-    #[case::example_d("??bg?v??", "4")]
-    #[case::example_e("??b?????", "1")]
-    #[case::example_f("???", "1")]
+    // Examples from the puzzle text
+    #[case::example_a("rgbrgbrgbr", "3")] // rgb
+    #[case::example_b("?rv", "2")] // vr
+    #[case::example_c("o??v???y", "5")] // oy?v?
+    #[case::example_d("??bg?v??", "4")] // ?vbg
+    #[case::example_e("??b?????", "1")] // b
+    #[case::example_f("???", "1")] // ?
     fn test_solve_part1(#[case] input: &str, #[case] solution_p1: &str) {
         let input: PuzzleInput = input.parse().expect("Unparseable puzzle");
 
