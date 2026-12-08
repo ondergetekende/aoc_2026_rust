@@ -202,7 +202,6 @@ name = "day02"
 version = "0.1.0"
 dependencies = [
  "criterion",
- "nom",
  "rstest",
 ]
 
@@ -228,6 +227,16 @@ dependencies = [
 name = "day05"
 version = "0.1.0"
 dependencies = [
+ "criterion",
+ "nom",
+ "rstest",
+]
+
+[[package]]
+name = "day06"
+version = "0.1.0"
+dependencies = [
+ "aoc_grid",
  "criterion",
  "nom",
  "rstest",
