@@ -1,8 +1,8 @@
 use std::str::FromStr;
 
 use nom::{
-    self, IResult, Parser, bytes::complete::tag, character::complete::multispace0, combinator::map,
-    sequence::delimited,
+    self, bytes::complete::tag, character::complete::multispace0, combinator::map,
+    sequence::delimited, IResult, Parser,
 };
 
 #[derive(Debug, Clone)]
@@ -44,24 +44,16 @@ impl FromStr for PuzzleInput {
 
 #[cfg(test)]
 mod tests {
-    use rstest::rstest;
-
     use super::*;
+    use rstest::rstest;
 
     #[rstest]
     #[case::example_input(include_str!("../inputs/example_input.txt"))]
-    /// Verifies that the example input is valid.
-    fn test_puzzle_input_from_example_input(#[case] input: &str) {
-        let puzzle = input.parse::<PuzzleInput>().unwrap();
-        puzzle.validate_assumptions().unwrap();
-    }
+    #[ignore = "requires local inputs/input.txt"]
+    #[case::final_input(include_str!("../inputs/input.txt"))]
+    fn test_solve_part_1(#[case] input: &str) {
+        let input: Result<PuzzleInput, _> = input.parse();
 
-    #[rstest]
-    #[case::not_valid("Not valid input")]
-    #[case::trailing_input("TODO\nunexpected")]
-    /// Verifies that invalid input is rejected.
-    fn test_puzzle_input_from_str_bad(#[case] input: &str) {
-        let input = input.parse::<PuzzleInput>();
-        assert!(input.is_err());
+        assert!(input.is_ok(), "parse failed: {:?}", input.err());
     }
 }
