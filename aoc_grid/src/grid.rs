@@ -7,8 +7,8 @@ use std::{
     str::FromStr,
 };
 
-use crate::Coordinate;
 use crate::grid_index::GridIndex;
+use crate::{Coordinate, grid::GridError::ParseError};
 
 #[derive(PartialEq, Clone, Hash, Eq, Debug)]
 pub enum GridError {
@@ -35,6 +35,7 @@ pub enum GridError {
         expected: usize,
         actual: usize,
     },
+    ParseError,
 }
 
 /// A 2D grid of cells, indexed by x and y coordinates.
@@ -582,12 +583,38 @@ impl<T> TryFrom<Vec<Vec<T>>> for Grid<T> {
 /// Implements parsing a grid of characters from a string. Each line represents a row in the grid.
 /// Each line in the string becomes a row in the grid, and each character becomes a cell.
 /// Trailing newlines are ignored.
-impl FromStr for Grid<char> {
+impl<T> FromStr for Grid<T>
+where
+    T: From<char>,
+{
     type Err = GridError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let rows: Vec<Vec<char>> = s.lines().map(|line| line.chars().collect()).collect();
+        let rows: Vec<Vec<T>> = s
+            .lines()
+            .map(|line| line.chars().map(|c| T::from(c)).collect())
+            .collect();
         Grid::try_from(rows)
+    }
+}
+
+impl<T> TryFrom<&str> for Grid<T>
+where
+    T: TryFrom<char>,
+{
+    type Error = GridError;
+
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
+        let rows = s
+            .lines()
+            .map(|line| {
+                line.chars()
+                    .map(|c| T::try_from(c))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| ParseError)?;
+        Grid::<T>::try_from(rows)
     }
 }
 
