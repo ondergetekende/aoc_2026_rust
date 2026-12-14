@@ -200,8 +200,17 @@ impl<T> Grid<T> {
     }
 
     /// Builds a new grid with the same dimensions as self, but with each cell mapped to a new value.
-    pub fn map<U>(self, f: impl FnMut(T) -> U) -> Grid<U> {
+    pub fn map_into<U>(self, f: impl FnMut(T) -> U) -> Grid<U> {
         let cells = self.cells.into_iter().map(f).collect();
+        Grid {
+            width: self.width,
+            height: self.height,
+            cells,
+        }
+    }
+    /// Builds a new grid with the same dimensions as self, but with each cell mapped to a new value.
+    pub fn map<U>(&self, f: impl FnMut(&T) -> U) -> Grid<U> {
+        let cells = self.cells.iter().map(f).collect();
         Grid {
             width: self.width,
             height: self.height,

@@ -4,7 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-nom = { workspace = true }
 aoc_grid = { path = "../aoc_grid" }
 
 [dev-dependencies]

@@ -20,11 +20,17 @@ impl TryFrom<char> for Tile {
             '.' => Ok(Tile::Empty),
             '#' => Ok(Tile::Obstruction),
             '|' => Ok(Tile::TraceV),
+            '│' => Ok(Tile::TraceV),
             '-' => Ok(Tile::TraceH),
+            '─' => Ok(Tile::TraceH),
             'F' => Ok(Tile::TraceBR),
+            '┌' => Ok(Tile::TraceBR),
             'J' => Ok(Tile::TraceTL),
+            '┘' => Ok(Tile::TraceTL),
             '7' => Ok(Tile::TraceBL),
+            '┐' => Ok(Tile::TraceBL),
             'L' => Ok(Tile::TraceTR),
+            '└' => Ok(Tile::TraceTR),
             _ => Err(format!("Unknown tile: {}", c)),
         }
     }
@@ -35,12 +41,12 @@ impl From<Tile> for char {
         match c {
             Tile::Empty => '.',
             Tile::Obstruction => '#',
-            Tile::TraceV => '|',
-            Tile::TraceH => '-',
-            Tile::TraceBR => 'F',
-            Tile::TraceTL => 'J',
-            Tile::TraceBL => '7',
-            Tile::TraceTR => 'L',
+            Tile::TraceV => '│',
+            Tile::TraceH => '─',
+            Tile::TraceBR => '┌',
+            Tile::TraceTL => '┘',
+            Tile::TraceBL => '┐',
+            Tile::TraceTR => '└',
         }
     }
 }
@@ -56,14 +62,14 @@ impl FromStr for PuzzleInput {
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let grid = aoc_grid::Grid::from_str(text)
             .map_err(|e| format!("{:?}", e))?
-            .map(|g: char| Tile::try_from(g));
+            .map_into(|g: char| Tile::try_from(g));
 
         if let Some(Err(s)) = grid.iter().find(|r| r.is_err()) {
             return Err(s.clone());
         }
 
         Ok(PuzzleInput {
-            grid: grid.map(|t| t.unwrap()),
+            grid: grid.map_into(|t| t.unwrap()),
         })
     }
 }
